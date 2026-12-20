@@ -24,7 +24,7 @@ Endpoints (127.0.0.1 only): `POST http://127.0.0.1:5679/webhook/enquiry-intake` 
 
 ```sh
 curl -s -X POST http://127.0.0.1:5679/webhook/voice-tools \
-  -H 'Content-Type: application/json' -H 'X-Webhook-Secret: demo-webhook-secret-change-me' \
+  -H 'Content-Type: application/json' -H 'X-Webhook-Secret: demo-webhook-secret' \
   -d '{"tool":"check_availability","args":{"date":"2030-01-07"}}'
 ```
 

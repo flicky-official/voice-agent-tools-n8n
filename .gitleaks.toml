@@ -8,7 +8,7 @@ useDefault = true
 [allowlist]
 description = "documented demo placeholders"
 regexes = [
-  '''demo-webhook-secret-change-me''',
+  '''demo-webhook-secret''',
   '''replace-with-a-long-random-string''',
 ]
 paths = [

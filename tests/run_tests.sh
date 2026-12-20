@@ -3,7 +3,7 @@
 # Prints PASS/FAIL per case, exits non-zero if any case fails.
 # WEBHOOK_SECRET defaults to the placeholder in .env.example (the demo default).
 cd "$(dirname "$0")/.." || exit 1
-SECRET="${WEBHOOK_SECRET:-demo-webhook-secret-change-me}"
+SECRET="${WEBHOOK_SECRET:-demo-webhook-secret}"
 BASE=http://127.0.0.1:5679/webhook
 STORE=http://127.0.0.1:3200
 MAIL=http://127.0.0.1:8126/api/v1/messages
