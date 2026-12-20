@@ -1,0 +1,4 @@
+{
+  "tool": "check_availability",
+  "args": { "date": "07/01/2030" }
+}

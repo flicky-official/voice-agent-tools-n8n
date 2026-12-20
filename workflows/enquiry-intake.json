@@ -1,0 +1,511 @@
+{
+  "id": "enquiryIntake0001",
+  "name": "enquiry-intake",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "enquiry-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a01",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "11111111-aaaa-4aaa-8aaa-000000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst headers = item.headers || {};\nconst body = item.body;\nconst rid = String(headers['x-request-id'] || '');\nconst requestId = /^[A-Za-z0-9._-]{1,64}$/.test(rid)\n  ? rid\n  : 'req_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);\nconst expected = String($env.WEBHOOK_SECRET || '');\nconst given = String(headers['x-webhook-secret'] || '');\nconst safeEqual = (a, b) => {\n  if (a.length !== b.length) return false;\n  let d = 0;\n  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return d === 0;\n};\nconst out = { requestId, reject: false, status: 200, body: null, idempotencyKey: null };\nconst reject = (status, error, message, details) => {\n  out.reject = true;\n  out.status = status;\n  out.body = { ok: false, requestId, error, message };\n  if (details) out.body.details = details;\n};\nconst clean = (s) => String(s).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim();\nconst normPhone = (v) => {\n  let p = String(v).replace(/[\\s().-]/g, '');\n  if (/^0\\d+$/.test(p)) p = String($env.PHONE_DEFAULT_CC || '') + p.slice(1);\n  return /^\\+\\d{8,15}$/.test(p) ? p : null;\n};\nconst isEmail = (e) => e.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e);\nconst authAndKey = () => {\n  if (!expected || !safeEqual(given, expected)) return reject(401, 'unauthorized', 'missing or invalid X-Webhook-Secret');\n  if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(400, 'bad_request', 'body must be a JSON object');\n  const key = String(headers['idempotency-key'] || body.idempotency_key || '');\n  if (key) {\n    if (/^[A-Za-z0-9._:-]{1,128}$/.test(key)) out.idempotencyKey = key;\n    else return reject(400, 'bad_request', 'idempotency key must be 1-128 chars of A-Z a-z 0-9 . _ : -');\n  }\n  return null;\n};\nauthAndKey();\nlet lead = null;\nif (!out.reject) {\n  const errs = [];\n  const s = (v) => (typeof v === 'string' ? clean(v) : '');\n  const firstName = s(body.firstName);\n  const lastName = s(body.lastName);\n  const email = s(body.email).toLowerCase();\n  const message = s(body.message);\n  const suburb = s(body.suburb);\n  if (!firstName || firstName.length > 100) errs.push('firstName is required (max 100 chars)');\n  if (lastName.length > 100) errs.push('lastName max 100 chars');\n  if (!isEmail(email)) errs.push('email is invalid');\n  if (!message || message.length > 2000) errs.push('message is required (max 2000 chars)');\n  if (suburb.length > 100) errs.push('suburb max 100 chars');\n  let phone = null;\n  if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {\n    phone = normPhone(body.phone);\n    if (!phone) errs.push('phone is invalid (use + and 8-15 digits, or a local number starting with 0)');\n  }\n  if (errs.length) reject(400, 'validation_failed', 'invalid input', errs);\n  else lead = { firstName, lastName, email, phone, message, suburb };\n}\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'enquiry-intake', requestId, event: out.reject ? 'rejected' : 'accepted', status: out.status, error: out.body && out.body.error }));\nreturn [{ json: { ...out, lead } }];"
+      },
+      "id": "a02",
+      "name": "Prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a03-c",
+              "leftValue": "={{ $json.reject }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a03",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "X-Request-Id",
+                "value": "={{ $json.requestId }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a04",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.STORE_URL }}/jobs",
+        "options": {
+          "timeout": 5000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "idempotency_key",
+              "value": "={{ $('Prepare').first().json.idempotencyKey || '' }}"
+            }
+          ]
+        }
+      },
+      "id": "a05",
+      "name": "Find Existing Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a06-c",
+              "leftValue": "={{ !!($json.data && $json.data.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a06",
+      "name": "Replay?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare').first().json;\nconst job = $input.first().json.data[0];\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'enquiry-intake', requestId: p.requestId, event: 'replay', jobId: job.id }));\nreturn [{ json: { requestId: p.requestId, status: 200, body: { ok: true, requestId: p.requestId, replayed: true, saved: true, emailSent: null, jobId: job.id, personId: job.personId || null, message: 'duplicate request: existing job returned, no new email sent' } } }];"
+      },
+      "id": "a07",
+      "name": "Build Replay Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare').first().json;\nconst l = p.lead;\nconst text = [\n  'New enquiry',\n  '',\n  'Name: ' + l.firstName + (l.lastName ? ' ' + l.lastName : ''),\n  'Email: ' + l.email,\n  'Phone: ' + (l.phone || '(not given)'),\n  'Suburb: ' + (l.suburb || '(not given)'),\n  '',\n  'Message:',\n  l.message,\n  '',\n  'Request ID: ' + p.requestId,\n].join('\\n');\nreturn [{ json: { subject: 'New enquiry from ' + l.firstName + ' [' + p.requestId + ']', text } }];"
+      },
+      "id": "a08",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.ALERT_FROM }}",
+        "toEmail": "={{ $env.ALERT_TO }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "a09",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        480
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtp0001",
+          "name": "Mailpit SMTP (fake local demo)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.STORE_URL }}/people",
+        "options": {
+          "timeout": 5000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $('Prepare').first().json.lead.email }}"
+            }
+          ]
+        }
+      },
+      "id": "a10",
+      "name": "Find Person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        480
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a11-c",
+              "leftValue": "={{ !!($json.data && $json.data.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a11",
+      "name": "Person Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STORE_URL }}/people",
+        "options": {
+          "timeout": 5000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ firstName: $('Prepare').first().json.lead.firstName, lastName: $('Prepare').first().json.lead.lastName, email: $('Prepare').first().json.lead.email, phone: $('Prepare').first().json.lead.phone, source: 'enquiry-intake' }) }}"
+      },
+      "id": "a12",
+      "name": "Create Person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STORE_URL }}/jobs",
+        "options": {
+          "timeout": 5000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ idempotency_key: $('Prepare').first().json.idempotencyKey, personId: ($json.id || ($json.data && $json.data[0] && $json.data[0].id) || null), description: $('Prepare').first().json.lead.message, suburb: $('Prepare').first().json.lead.suburb, source: 'enquiry-intake', requestId: $('Prepare').first().json.requestId, status: 'new' }) }}"
+      },
+      "id": "a13",
+      "name": "Create Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        480
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare').first().json;\nconst mail = $('Send email').first().json;\nconst job = $input.first().json;\nconst emailSent = !mail.error;\nconst saved = !job.error && !!job.id;\nlet status = 200;\nlet message = 'enquiry received: owner emailed and lead saved';\nif (!emailSent && saved) message = 'lead saved, but the owner email notification failed';\nelse if (emailSent && !saved) message = 'owner emailed, but the lead could not be saved; it is not in the job store';\nelse if (!emailSent && !saved) { status = 502; message = 'enquiry could not be processed; please retry'; }\nconst errText = (e) => String(e && (e.message || e.description || e)).slice(0, 200);\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'enquiry-intake', requestId: p.requestId, event: 'completed', status, emailSent, saved, emailError: emailSent ? undefined : errText(mail.error), storeError: saved ? undefined : errText(job.error) }));\nconst body = { ok: status < 300, requestId: p.requestId, emailSent, saved, jobId: saved ? job.id : null, personId: saved ? (job.personId || null) : null, message };\nif (status >= 300) body.error = 'unavailable';\nreturn [{ json: { requestId: p.requestId, status, body } }];"
+      },
+      "id": "a14",
+      "name": "Build Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare": {
+      "main": [
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Existing Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Job": {
+      "main": [
+        [
+          {
+            "node": "Replay?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replay?": {
+      "main": [
+        [
+          {
+            "node": "Build Replay Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Replay Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Find Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Person": {
+      "main": [
+        [
+          {
+            "node": "Person Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Person Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Person": {
+      "main": [
+        [
+          {
+            "node": "Create Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Job": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

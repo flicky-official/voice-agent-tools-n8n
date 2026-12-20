@@ -1,0 +1,748 @@
+{
+  "id": "voiceTools000001",
+  "name": "voice-tools",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-tools",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b01",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "22222222-bbbb-4bbb-8bbb-000000000002"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst headers = item.headers || {};\nconst body = item.body;\nconst rid = String(headers['x-request-id'] || '');\nconst requestId = /^[A-Za-z0-9._-]{1,64}$/.test(rid)\n  ? rid\n  : 'req_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);\nconst expected = String($env.WEBHOOK_SECRET || '');\nconst given = String(headers['x-webhook-secret'] || '');\nconst safeEqual = (a, b) => {\n  if (a.length !== b.length) return false;\n  let d = 0;\n  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return d === 0;\n};\nconst out = { requestId, reject: false, status: 200, body: null, idempotencyKey: null };\nconst reject = (status, error, message, details) => {\n  out.reject = true;\n  out.status = status;\n  out.body = { ok: false, requestId, error, message };\n  if (details) out.body.details = details;\n};\nconst clean = (s) => String(s).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim();\nconst normPhone = (v) => {\n  let p = String(v).replace(/[\\s().-]/g, '');\n  if (/^0\\d+$/.test(p)) p = String($env.PHONE_DEFAULT_CC || '') + p.slice(1);\n  return /^\\+\\d{8,15}$/.test(p) ? p : null;\n};\nconst isEmail = (e) => e.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e);\nconst authAndKey = () => {\n  if (!expected || !safeEqual(given, expected)) return reject(401, 'unauthorized', 'missing or invalid X-Webhook-Secret');\n  if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(400, 'bad_request', 'body must be a JSON object');\n  const key = String(headers['idempotency-key'] || body.idempotency_key || '');\n  if (key) {\n    if (/^[A-Za-z0-9._:-]{1,128}$/.test(key)) out.idempotencyKey = key;\n    else return reject(400, 'bad_request', 'idempotency key must be 1-128 chars of A-Z a-z 0-9 . _ : -');\n  }\n  return null;\n};\nauthAndKey();\nlet tool = null;\nlet args = null;\nif (!out.reject) {\n  if (typeof body.tool !== 'string' || !body.tool.trim()) reject(400, 'bad_request', 'tool is required (string)');\n  else if (body.args === undefined || body.args === null || typeof body.args !== 'object' || Array.isArray(body.args)) reject(400, 'bad_request', 'args must be an object');\n  else { tool = body.tool.trim().toLowerCase(); args = body.args; }\n}\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'voice-tools', requestId, event: out.reject ? 'rejected' : 'received', tool, status: out.status, error: out.body && out.body.error }));\nreturn [{ json: { ...out, tool, args } }];"
+      },
+      "id": "b02",
+      "name": "Normalise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b03-c",
+              "leftValue": "={{ $json.reject }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b03",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "X-Request-Id",
+                "value": "={{ $json.requestId }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b04",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-create_job",
+                    "leftValue": "={{ $json.tool }}",
+                    "rightValue": "create_job",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "create_job"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r-check_availability",
+                    "leftValue": "={{ $json.tool }}",
+                    "rightValue": "check_availability",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "check_availability"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "b05",
+      "name": "Route Tool",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $input.first().json;\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'voice-tools', requestId: n.requestId, event: 'unknown_tool', tool: n.tool }));\nreturn [{ json: { requestId: n.requestId, status: 400, body: { ok: false, requestId: n.requestId, error: 'unknown_tool', message: 'unsupported tool', supportedTools: ['create_job', 'check_availability'] } } }];"
+      },
+      "id": "b06",
+      "name": "Unknown Tool",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $input.first().json;\nconst a = n.args;\nconst requestId = n.requestId;\nconst clean = (s) => String(s).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim();\nconst normPhone = (v) => {\n  let p = String(v).replace(/[\\s().-]/g, '');\n  if (/^0\\d+$/.test(p)) p = String($env.PHONE_DEFAULT_CC || '') + p.slice(1);\n  return /^\\+\\d{8,15}$/.test(p) ? p : null;\n};\nconst isEmail = (e) => e.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e);\nconst s = (v) => (typeof v === 'string' ? clean(v) : '');\nconst errs = [];\nconst name = s(a.name);\nconst email = s(a.email).toLowerCase();\nconst description = s(a.description);\nconst start = typeof a.start === 'string' ? a.start.trim() : '';\nif (!name || name.length > 100) errs.push('name is required (max 100 chars)');\nif (!isEmail(email)) errs.push('email is invalid');\nif (!description || description.length > 2000) errs.push('description is required (max 2000 chars)');\nconst startOk = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$/.test(start) && !isNaN(Date.parse(start));\nif (!startOk) errs.push('start is required as ISO 8601 with offset, e.g. 2030-01-07T09:00:00+10:00');\nlet phone = null;\nif (a.phone !== undefined && a.phone !== null && String(a.phone).trim() !== '') {\n  phone = normPhone(a.phone);\n  if (!phone) errs.push('phone is invalid (use + and 8-15 digits, or a local number starting with 0)');\n}\nif (errs.length) {\n  return [{ json: { ...n, reject: true, status: 400, body: { ok: false, requestId, error: 'validation_failed', message: 'invalid input', details: errs } } }];\n}\nreturn [{ json: { ...n, reject: false, job: { name, email, phone, description, startMs: Date.parse(start) } } }];"
+      },
+      "id": "b07",
+      "name": "Validate Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b08-c",
+              "leftValue": "={{ !$json.reject }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b08",
+      "name": "Job Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.STORE_URL }}/jobs",
+        "options": {
+          "timeout": 5000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "idempotency_key",
+              "value": "={{ $('Validate Job').first().json.idempotencyKey || '' }}"
+            }
+          ]
+        }
+      },
+      "id": "b09",
+      "name": "Replay Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b10-c",
+              "leftValue": "={{ !!($json.data && $json.data.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b10",
+      "name": "Replay?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $('Validate Job').first().json;\nconst job = $input.first().json.data[0];\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'voice-tools', requestId: n.requestId, event: 'replay', jobId: job.id }));\nreturn [{ json: { requestId: n.requestId, status: 200, body: { ok: true, requestId: n.requestId, replayed: true, jobId: job.id, personId: job.personId || null, start: job.start, end: job.end } } }];"
+      },
+      "id": "b11",
+      "name": "Build Replay Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.STORE_URL }}/jobs",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "b12",
+      "name": "Load Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        480
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $('Normalise').first().json;\nconst jobsRes = $input.first().json;\nconst requestId = n.requestId;\nconst log = (event, extra) => console.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'voice-tools', requestId, event, tool: n.tool, ...(extra || {}) }));\nconst respond = (status, body) => { log('engine_result', { status, error: body.error }); return [{ json: { requestId, status, final: true, body: { ok: status < 300, requestId, ...body } } }]; };\nconst fail = (status, error, message, extra) => respond(status, { error, message, ...(extra || {}) });\n\n// ---- configuration: everything comes from env, nothing is hard-coded ----\nconst hm = (s) => { const m = /^(\\d{1,2}):(\\d{2})$/.exec(String(s || '').trim()); if (!m) return NaN; const h = +m[1], mi = +m[2]; return h < 24 && mi < 60 ? h * 60 + mi : NaN; };\nconst cfg = {\n  tz: String($env.BUSINESS_TZ || ''),\n  startMin: hm($env.WORK_START),\n  endMin: hm($env.WORK_END),\n  days: String($env.WORK_DAYS || '').split(',').map((x) => parseInt(x.trim(), 10)),\n  slot: parseInt($env.SLOT_MINUTES, 10),\n  step: parseInt($env.SLOT_STEP_MINUTES, 10),\n  buffer: parseInt($env.BUFFER_MINUTES, 10),\n  maxAhead: parseInt($env.MAX_DAYS_AHEAD, 10),\n};\nlet tzOk = true;\ntry { new Intl.DateTimeFormat('en-US', { timeZone: cfg.tz }); } catch (e) { tzOk = false; }\nif (!tzOk || !(cfg.startMin >= 0) || !(cfg.endMin > cfg.startMin) || cfg.days.some((d) => !(d >= 1 && d <= 7)) || !(cfg.slot > 0) || !(cfg.step > 0) || !(cfg.buffer >= 0) || !(cfg.maxAhead > 0)) {\n  return fail(500, 'config_error', 'availability configuration is invalid');\n}\nif (jobsRes.error || !Array.isArray(jobsRes.data)) {\n  return fail(503, 'store_unavailable', 'job store unavailable; cannot check availability safely');\n}\n\n// ---- timezone helpers (Intl only, no libraries) ----\nconst dtf = new Intl.DateTimeFormat('en-US', { timeZone: cfg.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });\nconst wall = (ms) => { const o = {}; for (const p of dtf.formatToParts(new Date(ms))) o[p.type] = p.value; return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour, mi: +o.minute, s: +o.second }; };\nconst offsetMin = (ms) => { const w = wall(ms); return Math.round((Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000); };\nconst wallToMs = (y, m, d, min) => { const g = Date.UTC(y, m - 1, d, 0, min, 0); let t = g - offsetMin(g) * 60000; const o2 = offsetMin(t); if (g - t !== o2 * 60000) t = g - o2 * 60000; return t; };\nconst pad = (x) => String(x).padStart(2, '0');\nconst iso = (ms) => { const off = offsetMin(ms); const w = wall(ms); const a = Math.abs(off); return w.y + '-' + pad(w.m) + '-' + pad(w.d) + 'T' + pad(w.h) + ':' + pad(w.mi) + ':00' + (off < 0 ? '-' : '+') + pad(Math.floor(a / 60)) + ':' + pad(a % 60); };\nconst isoWeekday = (y, m, d) => { const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); return w === 0 ? 7 : w; };\nconst validYMD = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };\nconst dayNum = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 86400000);\n\nconst nowMs = Date.now();\nconst today = wall(nowMs);\nconst todayNum = dayNum(today.y, today.m, today.d);\nconst MSG = {\n  past_date: 'date is in the past',\n  too_far_ahead: 'date is beyond the booking window (' + cfg.maxAhead + ' days)',\n  invalid_date: 'date is not a real calendar date',\n};\nconst dayProblem = (y, m, d) => {\n  if (!validYMD(y, m, d)) return 'invalid_date';\n  const dn = dayNum(y, m, d);\n  if (dn < todayNum) return 'past_date';\n  if (dn - todayNum > cfg.maxAhead) return 'too_far_ahead';\n  return null;\n};\n\n// ---- overlap rule: a candidate [s,e) clashes with a booking [bs,be) if the two\n// intervals, each padded by the buffer on the far side, intersect ----\nconst bufMs = cfg.buffer * 60000;\nconst booked = jobsRes.data\n  .filter((j) => j && j.start && j.end)\n  .map((j) => [Date.parse(j.start), Date.parse(j.end)])\n  .filter((x) => !isNaN(x[0]) && !isNaN(x[1]) && x[1] > x[0]);\nconst clashes = (s, e) => booked.some((b) => s < b[1] + bufMs && b[0] < e + bufMs);\n\nconst daySlots = (y, m, d) => {\n  if (!cfg.days.includes(isoWeekday(y, m, d))) return { slots: [], reason: 'non_working_day' };\n  const slots = [];\n  let future = 0;\n  for (let t = cfg.startMin; t + cfg.slot <= cfg.endMin; t += cfg.step) {\n    const s = wallToMs(y, m, d, t);\n    const e = s + cfg.slot * 60000;\n    if (s <= nowMs) continue;\n    future++;\n    if (!clashes(s, e)) slots.push({ start: iso(s), end: iso(e) });\n  }\n  return { slots, reason: slots.length ? null : (future ? 'fully_booked' : 'day_over') };\n};\n\n// ---- tool: check_availability ----\nif (n.tool === 'check_availability') {\n  const date = n.args.date;\n  const m = typeof date === 'string' ? /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(date) : null;\n  if (!m) return fail(400, 'validation_failed', 'date is required as YYYY-MM-DD');\n  const y = +m[1], mo = +m[2], d = +m[3];\n  const problem = dayProblem(y, mo, d);\n  if (problem) return fail(400, problem === 'invalid_date' ? 'validation_failed' : problem, MSG[problem]);\n  const r = daySlots(y, mo, d);\n  const body = { date, timezone: cfg.tz, slotMinutes: cfg.slot, bufferMinutes: cfg.buffer, slots: r.slots };\n  if (r.reason) body.reason = r.reason;\n  return respond(200, body);\n}\n\n// ---- tool: create_job (slot validation only; storing happens downstream) ----\nconst j = $('Validate Job').first().json.job;\nif (j.startMs <= nowMs) return fail(400, 'past_date', 'start is in the past');\nconst w = wall(j.startMs);\nconst problem = dayProblem(w.y, w.m, w.d);\nif (problem) return fail(400, problem === 'invalid_date' ? 'validation_failed' : problem, MSG[problem]);\nconst mins = w.h * 60 + w.mi;\nif (!cfg.days.includes(isoWeekday(w.y, w.m, w.d)) || mins < cfg.startMin || mins + cfg.slot > cfg.endMin) {\n  return fail(400, 'outside_hours', 'start is outside working hours');\n}\nif (w.s !== 0 || (mins - cfg.startMin) % cfg.step !== 0) {\n  return fail(400, 'misaligned_start', 'start must fall on the slot grid (every ' + cfg.step + ' minutes from opening)');\n}\nconst endMs = j.startMs + cfg.slot * 60000;\nif (clashes(j.startMs, endMs)) {\n  const alt = daySlots(w.y, w.m, w.d).slots.slice(0, 3);\n  return fail(409, 'slot_unavailable', 'that time is no longer available', { alternatives: alt });\n}\nlog('slot_ok');\nreturn [{ json: { requestId, final: false, slot: { start: iso(j.startMs), end: iso(endMs) } } }];"
+      },
+      "id": "b13",
+      "name": "Availability Engine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b14-c",
+              "leftValue": "={{ $json.final }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b14",
+      "name": "Final?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.STORE_URL }}/people",
+        "options": {
+          "timeout": 5000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $('Validate Job').first().json.job.email }}"
+            }
+          ]
+        }
+      },
+      "id": "b15",
+      "name": "Find Person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b16-c",
+              "leftValue": "={{ !!($json.data && $json.data.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b16",
+      "name": "Person Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STORE_URL }}/people",
+        "options": {
+          "timeout": 5000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Validate Job').first().json.job.name, email: $('Validate Job').first().json.job.email, phone: $('Validate Job').first().json.job.phone, source: 'voice-tools' }) }}"
+      },
+      "id": "b17",
+      "name": "Create Person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        640
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STORE_URL }}/jobs",
+        "options": {
+          "timeout": 5000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ idempotency_key: $('Validate Job').first().json.idempotencyKey, personId: ($json.id || ($json.data && $json.data[0] && $json.data[0].id) || null), description: $('Validate Job').first().json.job.description, start: $('Availability Engine').first().json.slot.start, end: $('Availability Engine').first().json.slot.end, source: 'voice-tools', requestId: $('Validate Job').first().json.requestId, status: 'booked' }) }}"
+      },
+      "id": "b18",
+      "name": "Create Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 500
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $('Validate Job').first().json;\nconst slot = $('Availability Engine').first().json.slot;\nconst job = $input.first().json;\nconst saved = !job.error && !!job.id;\nconst errText = (e) => String(e && (e.message || e.description || e)).slice(0, 200);\nconsole.log(JSON.stringify({ ts: new Date().toISOString(), workflow: 'voice-tools', requestId: n.requestId, event: 'create_job', saved, storeError: saved ? undefined : errText(job.error) }));\nif (!saved) {\n  return [{ json: { requestId: n.requestId, status: 503, body: { ok: false, requestId: n.requestId, error: 'store_unavailable', message: 'job was not saved; retry with the same idempotency key' } } }];\n}\nconst replayed = !!job._replayed;\nreturn [{ json: { requestId: n.requestId, status: replayed ? 200 : 201, body: { ok: true, requestId: n.requestId, replayed, jobId: job.id, personId: job.personId || null, start: slot.start, end: slot.end } } }];"
+      },
+      "id": "b19",
+      "name": "Build Create Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise": {
+      "main": [
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Tool": {
+      "main": [
+        [
+          {
+            "node": "Validate Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown Tool": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Job": {
+      "main": [
+        [
+          {
+            "node": "Job Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Valid?": {
+      "main": [
+        [
+          {
+            "node": "Replay Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replay Lookup": {
+      "main": [
+        [
+          {
+            "node": "Replay?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replay?": {
+      "main": [
+        [
+          {
+            "node": "Build Replay Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Replay Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Jobs": {
+      "main": [
+        [
+          {
+            "node": "Availability Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Availability Engine": {
+      "main": [
+        [
+          {
+            "node": "Final?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final?": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Person": {
+      "main": [
+        [
+          {
+            "node": "Person Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Person Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Person": {
+      "main": [
+        [
+          {
+            "node": "Create Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Job": {
+      "main": [
+        [
+          {
+            "node": "Build Create Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Create Response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

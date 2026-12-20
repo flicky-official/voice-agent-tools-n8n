@@ -1,0 +1,11 @@
+{
+  "tool": "create_job",
+  "idempotency_key": "example-call-0001",
+  "args": {
+    "name": "Alex Example",
+    "email": "alex@example.com",
+    "phone": "0412345678",
+    "description": "Dripping tap in the kitchen",
+    "start": "2030-01-07T09:00:00+11:00"
+  }
+}
