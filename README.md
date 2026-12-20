@@ -3,8 +3,8 @@
 A runnable reference backend that lets an AI voice agent call tools (create a job, check availability) through one n8n webhook, for a generic mobile service business. Fake data only.
 
 ![ci](https://github.com/flicky-official/voice-agent-tools-n8n/actions/workflows/ci.yml/badge.svg)
-![license](https://img.shields.io/badge/license-MIT-101318?labelColor=050505&color=101318)
-![n8n](https://img.shields.io/badge/n8n-2.48.8-101318?labelColor=050505&color=101318)
+![license](https://img.shields.io/badge/license-MIT-6fe3f5?labelColor=101318&style=flat-square)
+![n8n](https://img.shields.io/badge/n8n-2.48.8-6fe3f5?labelColor=101318&style=flat-square)
 
 ![Architecture: two n8n flows with auth, validation, a job store and dashed failure paths](docs/architecture.svg)
 
