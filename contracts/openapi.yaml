@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: voice-agent-tools-n8n webhooks
+  version: 0.1.0
+  description: >
+    Generic webhook contract for AI voice-agent tools. The payload shape is
+    not tied to any voice provider. Demo only, fake data.
+servers:
+  - url: http://127.0.0.1:5679/webhook
+components:
+  securitySchemes:
+    WebhookSecret:
+      type: apiKey
+      in: header
+      name: X-Webhook-Secret
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Correlation id (1-64 chars A-Z a-z 0-9 . _ -). Generated if absent. Always echoed back.
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: A repeated key returns the existing job instead of creating another.
+      schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+  headers:
+    RequestId:
+      description: Correlation id for this request
+      schema: { type: string }
+  schemas:
+    Error:
+      type: object
+      required: [ok, requestId, error, message]
+      properties:
+        ok: { type: boolean, enum: [false] }
+        requestId: { type: string }
+        error: { type: string, example: validation_failed }
+        message: { type: string }
+        details: { type: array, items: { type: string } }
+    VoicePayload:
+      $ref: './voice-payload.schema.json'
+    Enquiry:
+      type: object
+      required: [firstName, email, message]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        email: { type: string, maxLength: 254 }
+        phone: { type: string, description: "'+' and 8-15 digits, or local number starting 0" }
+        suburb: { type: string, maxLength: 100 }
+        message: { type: string, maxLength: 2000 }
+        idempotency_key: { type: string }
+    EnquiryResult:
+      type: object
+      properties:
+        ok: { type: boolean }
+        requestId: { type: string }
+        emailSent: { type: boolean, nullable: true }
+        saved: { type: boolean }
+        replayed: { type: boolean }
+        jobId: { type: string, nullable: true }
+        message: { type: string }
+  responses:
+    Err:
+      description: Error
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+security:
+  - WebhookSecret: []
+paths:
+  /enquiry-intake:
+    post:
+      summary: Validate an enquiry, email the owner, save person and job
+      description: >
+        The email path is isolated. If the email fails the lead is still saved
+        and the response has emailSent=false. If the store fails the email is
+        still sent and the response has saved=false. Both failing returns 502.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Enquiry' }
+      responses:
+        '200':
+          description: Processed (check emailSent and saved) or replayed
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnquiryResult' }
+        '400': { $ref: '#/components/responses/Err' }
+        '401': { $ref: '#/components/responses/Err' }
+        '502': { $ref: '#/components/responses/Err' }
+  /voice-tools:
+    post:
+      summary: Call a voice-agent tool (create_job or check_availability)
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoicePayload' }
+      responses:
+        '200':
+          description: Availability result, or idempotent replay of create_job
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+        '201':
+          description: Job created
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+        '400': { $ref: '#/components/responses/Err' }
+        '401': { $ref: '#/components/responses/Err' }
+        '409': { $ref: '#/components/responses/Err' }
+        '503': { $ref: '#/components/responses/Err' }
