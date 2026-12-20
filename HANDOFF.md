@@ -13,6 +13,7 @@ Reference backend for voice-agent tools on n8n 2.48.8. Ports: n8n 5679, store 32
 - Workflows enquiry-intake and voice-tools, availability engine (docs/availability.md)
 - make demo / test / down / logs; tests/run_tests.sh 77 PASS on a rebuilt stack
 - Contracts (OpenAPI parsed as YAML only, JSON Schema + stdlib validator)
+- Restyled both SVGs and README badges to the dark palette (bg #050505, accent #6fe3f5 only); XML parse + rsvg-convert render checked, viewed
 - Two SVGs, README, LICENSE, CONTRIBUTING, SECURITY, pre-commit hook (tested), CI file (never run)
 
 # Broken or unknown
