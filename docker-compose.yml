@@ -1,0 +1,50 @@
+name: voice-agent-tools-n8n
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.48.8
+    ports:
+      - "127.0.0.1:5679:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5679/
+      - GENERIC_TIMEZONE=${BUSINESS_TZ:-Australia/Sydney}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      - STORE_URL=http://mock-store:3000
+      - ALERT_FROM=${ALERT_FROM:-alerts@example.com}
+      - ALERT_TO=${ALERT_TO:-owner@example.com}
+      - BUSINESS_TZ=${BUSINESS_TZ:-Australia/Sydney}
+      - WORK_START=${WORK_START:-09:00}
+      - WORK_END=${WORK_END:-17:00}
+      - WORK_DAYS=${WORK_DAYS:-1,2,3,4,5}
+      - SLOT_MINUTES=${SLOT_MINUTES:-60}
+      - BUFFER_MINUTES=${BUFFER_MINUTES:-15}
+      - MAX_DAYS_AHEAD=${MAX_DAYS_AHEAD:-90}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - mock-store
+      - mailpit
+
+  mock-store:
+    build: ./mock-store
+    ports:
+      - "127.0.0.1:3200:3000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000/health').status == 200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:8126:8025"
+
+volumes:
+  n8n_data: {}
