@@ -6,8 +6,6 @@ A runnable reference backend that lets an AI voice agent call tools (create a jo
 ![license](https://img.shields.io/badge/license-MIT-101318?labelColor=050505&color=101318)
 ![n8n](https://img.shields.io/badge/n8n-2.48.8-101318?labelColor=050505&color=101318)
 
-> The CI badge uses the placeholder `flicky-official`. Replace it with the real GitHub account once the repo is published. CI has never run (UNVERIFIED).
-
 ![Architecture: two n8n flows with auth, validation, a job store and dashed failure paths](docs/architecture.svg)
 
 The payload shape (`{tool, args}`) is generic and **not tied to any voice provider**. Any agent that can send an HTTP POST with headers can use it.
@@ -82,7 +80,7 @@ docker compose start mock-store
 | Pre-commit hook blocks a fake key, a non-example email and `.env` (built-in patterns) | VERIFIED |
 | Workflow JSON hand-generated; Code node bodies pass `node --check` | VERIFIED |
 | gitleaks config and the gitleaks CI step | UNVERIFIED (gitleaks not installed here) |
-| GitHub Actions workflow | UNVERIFIED (never run) |
+| CI runs `make test` on GitHub Actions | VERIFIED (3 green runs) |
 | `openapi.yaml` is valid OpenAPI | UNVERIFIED (parsed as YAML only) |
 | Daylight-saving transition days | UNVERIFIED |
 | Concurrent duplicate requests | UNVERIFIED (known gap) |
