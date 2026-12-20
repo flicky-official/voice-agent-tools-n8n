@@ -2,11 +2,11 @@
 
 A runnable reference backend that lets an AI voice agent call tools (create a job, check availability) through one n8n webhook, for a generic mobile service business. Fake data only.
 
-![ci](https://github.com/OWNER/voice-agent-tools-n8n/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/flicky-official/voice-agent-tools-n8n/actions/workflows/ci.yml/badge.svg)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![n8n](https://img.shields.io/badge/n8n-2.48.8-orange)
 
-> The CI badge uses the placeholder `OWNER`. Replace it with the real GitHub account once the repo is published. CI has never run (UNVERIFIED).
+> The CI badge uses the placeholder `flicky-official`. Replace it with the real GitHub account once the repo is published. CI has never run (UNVERIFIED).
 
 ![Architecture: two n8n flows with auth, validation, a job store and dashed failure paths](docs/architecture.svg)
 
