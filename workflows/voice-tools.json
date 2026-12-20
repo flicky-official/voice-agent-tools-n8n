@@ -490,6 +490,28 @@
         3300,
         560
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STORE_URL }}/log",
+        "options": {
+          "timeout": 5000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: 'voice-tools', requestId: $json.requestId, status: $json.status, error: ($json.body && $json.body.error) || null, replayed: !!($json.body && $json.body.replayed), emailSent: ($json.body && $json.body.emailSent !== undefined) ? $json.body.emailSent : null, saved: ($json.body && $json.body.saved !== undefined) ? $json.body.saved : null }) }}"
+      },
+      "id": "b20",
+      "name": "Log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        240
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -520,6 +542,11 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log",
             "type": "main",
             "index": 0
           }
@@ -565,6 +592,11 @@
             "node": "Respond",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -592,6 +624,11 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log",
             "type": "main",
             "index": 0
           }
@@ -634,6 +671,11 @@
             "node": "Respond",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -665,6 +707,11 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log",
             "type": "main",
             "index": 0
           }
@@ -734,6 +781,11 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log",
             "type": "main",
             "index": 0
           }

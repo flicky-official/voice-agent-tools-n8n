@@ -59,6 +59,8 @@ check "valid create: ok=true" true "$(field .ok)"
 check "valid create: X-Request-Id header echoed" test-rid-1 "$(grep -i '^x-request-id:' /tmp/vat_hdr.txt | tr -d '\r' | awk '{print $2}')"
 check "valid create: requestId in body" test-rid-1 "$(field .requestId)"
 check "valid create: 1 job stored" 1 "$(count_jobs)"
+sleep 1
+check "valid create: request id is in the log sink" 1 "$(docker compose logs --no-color mock-store 2>/dev/null | grep -c '^.*LOG .*"requestId": "test-rid-1"' | awk '{print ($1 >= 1) ? 1 : 0}')"
 
 authpost voice-tools "$(job "$D1" 11:00 test-valid-2 pat@example.com)"
 check "duplicate person: second job accepted" 201 "$CODE"
