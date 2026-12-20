@@ -1,0 +1,32 @@
+#!/bin/sh
+# Pre-commit hook: block secrets and obvious leaks before they are committed.
+# Install: sh scripts/install-hooks.sh
+# Uses gitleaks if installed; always runs the built-in fallback patterns.
+set -u
+status=0
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --config .gitleaks.toml --no-banner || status=1
+else
+  echo "pre-commit: gitleaks not installed, using built-in patterns only"
+fi
+
+# Never commit a real .env
+if git diff --cached --name-only | grep -qE '(^|/)\.env$'; then
+  echo "pre-commit: refusing to commit a .env file"; status=1
+fi
+
+# Fallback patterns on added lines only
+added=$(git diff --cached -U0 --no-color | grep -E '^\+[^+]' || true)
+patterns='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}'
+if printf '%s\n' "$added" | grep -qE "$patterns"; then
+  echo "pre-commit: possible secret in staged changes"; status=1
+fi
+
+# Email addresses must be example.com / example.org / example.net
+bad_mail=$(printf '%s\n' "$added" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' | grep -viE '@example\.(com|org|net)$' || true)
+if [ -n "$bad_mail" ]; then
+  echo "pre-commit: non-example email address staged:"; echo "$bad_mail" | sort -u; status=1
+fi
+
+[ "$status" -eq 0 ] || { echo "pre-commit: blocked"; exit 1; }

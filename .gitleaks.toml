@@ -1,0 +1,16 @@
+title = "voice-agent-tools-n8n"
+
+[extend]
+useDefault = true
+
+# The repo contains only fake demo values. Allow-list the documented placeholders
+# so the scanner stays quiet about them but still catches anything real.
+[allowlist]
+description = "documented demo placeholders"
+regexes = [
+  '''demo-webhook-secret-change-me''',
+  '''replace-with-a-long-random-string''',
+]
+paths = [
+  '''^\.env\.example$''',
+]
